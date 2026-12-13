@@ -1,14 +1,30 @@
+
 package com.cleanmangaluru.repository;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.cleanmangaluru.entity.Payment;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-
-import java.util.List;
+import jakarta.persistence.LockModeType;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     List<Payment> findByBookingId(Long bookingId);
 
     boolean existsByBookingId(Long bookingId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p
+            FROM Payment p
+            WHERE p.paymentId = :paymentId
+            """)
+    Optional<Payment> findByIdForUpdate(
+            @Param("paymentId") Long paymentId);
 }

@@ -40,6 +40,14 @@ public class UserService {
         return userRepository.findByRole(role);
     }
 
+    public User getUserByEmail(String email) {
+
+        return userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                    new RuntimeException("User not found")
+                );
+    }
+
     public User registerUser(RegisterRequest request) {
 
         if (userRepository.existsByEmail(request.getEmail())) {

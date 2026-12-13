@@ -6,6 +6,7 @@ import com.cleanmangaluru.service.UserService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -40,6 +41,15 @@ public class UserController {
             @PathVariable String role) {
 
         return userService.getUsersByRole(role);
+    }
+
+    @GetMapping("/me")
+    public User getLoggedInUser(
+            Authentication authentication) {
+
+        return userService.getUserByEmail(
+                authentication.getName()
+        );
     }
 
     @PostMapping("/register")

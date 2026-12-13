@@ -4,7 +4,9 @@ import com.cleanmangaluru.dto.CleanerAvailabilityRequest;
 import com.cleanmangaluru.dto.CleanerProfileRequest;
 import com.cleanmangaluru.dto.CleanerProfileUpdateRequest;
 import com.cleanmangaluru.dto.CleanerVerificationRequest;
+
 import com.cleanmangaluru.entity.CleanerProfile;
+
 import com.cleanmangaluru.service.CleanerProfileService;
 
 import jakarta.validation.Valid;
@@ -27,21 +29,44 @@ public class CleanerProfileController {
         this.cleanerProfileService = cleanerProfileService;
     }
 
+    /*
+     * GET ALL CLEANER PROFILES
+     *
+     * ADMIN:
+     * Can view all cleaner profiles.
+     *
+     * CLEANER:
+     * Can view their own profile.
+     *
+     * CUSTOMER:
+     * Can view verified, available cleaners.
+     */
+
     @GetMapping
     public List<CleanerProfile> getAllCleanerProfiles(
             Authentication authentication) {
 
-        return cleanerProfileService
-                .getAllCleanerProfiles(authentication.getName());
+        return cleanerProfileService.getAllCleanerProfiles(
+                authentication.getName()
+        );
     }
+
+    /*
+     * GET AVAILABLE CLEANERS
+     */
 
     @GetMapping("/available")
     public List<CleanerProfile> getAvailableCleaners(
             Authentication authentication) {
 
-        return cleanerProfileService
-                .getAvailableCleaners(authentication.getName());
+        return cleanerProfileService.getAvailableCleaners(
+                authentication.getName()
+        );
     }
+
+    /*
+     * GET CLEANER PROFILE BY CLEANER ID
+     */
 
     @GetMapping("/{cleanerId}")
     public Optional<CleanerProfile> getCleanerProfileById(
@@ -55,6 +80,16 @@ public class CleanerProfileController {
                 );
     }
 
+    /*
+     * GET CLEANER PROFILE BY USER ID
+     *
+     * ADMIN:
+     * Can view any user's cleaner profile.
+     *
+     * CLEANER:
+     * Can view their own profile only.
+     */
+
     @GetMapping("/user/{userId}")
     public Optional<CleanerProfile> getCleanerProfileByUserId(
             @PathVariable Long userId,
@@ -67,8 +102,17 @@ public class CleanerProfileController {
                 );
     }
 
+    /*
+     * APPLY TO BECOME A CLEANER
+     *
+     * POST /api/cleaners
+     *
+     * The applicant's identity comes from Authentication.
+     * The request does not accept a userId.
+     */
+
     @PostMapping
-    public CleanerProfile createCleanerProfile(
+    public CleanerProfile applyToBecomeCleaner(
             @Valid @RequestBody CleanerProfileRequest request,
             Authentication authentication) {
 
@@ -78,6 +122,16 @@ public class CleanerProfileController {
                         authentication.getName()
                 );
     }
+
+    /*
+     * UPDATE CLEANER PROFILE
+     *
+     * ADMIN:
+     * Can update any cleaner profile.
+     *
+     * CLEANER:
+     * Can update their own profile only.
+     */
 
     @PutMapping("/{cleanerId}")
     public CleanerProfile updateCleanerProfile(
@@ -93,6 +147,10 @@ public class CleanerProfileController {
                 );
     }
 
+    /*
+     * UPDATE CLEANER AVAILABILITY
+     */
+
     @PutMapping("/{cleanerId}/availability")
     public CleanerProfile updateAvailability(
             @PathVariable Long cleanerId,
@@ -106,6 +164,12 @@ public class CleanerProfileController {
                         authentication.getName()
                 );
     }
+
+    /*
+     * ADMIN APPROVES OR REJECTS A CLEANER APPLICATION
+     *
+     * PUT /api/cleaners/{cleanerId}/verification
+     */
 
     @PutMapping("/{cleanerId}/verification")
     public CleanerProfile updateVerificationStatus(

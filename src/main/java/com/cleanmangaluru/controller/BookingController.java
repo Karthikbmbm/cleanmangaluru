@@ -3,17 +3,23 @@ package com.cleanmangaluru.controller;
 import com.cleanmangaluru.dto.BookingRequest;
 import com.cleanmangaluru.dto.BookingStatusUpdateRequest;
 import com.cleanmangaluru.dto.CleanerAssignmentRequest;
+
 import com.cleanmangaluru.entity.Booking;
 import com.cleanmangaluru.entity.BookingStatusHistory;
+import com.cleanmangaluru.entity.CleanerProfile;
+
 import com.cleanmangaluru.repository.BookingStatusHistoryRepository;
 import com.cleanmangaluru.service.BookingService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @RestController
@@ -21,23 +27,36 @@ import java.util.Optional;
 public class BookingController {
 
     private final BookingService bookingService;
-    private final BookingStatusHistoryRepository bookingStatusHistoryRepository;
+
+    private final BookingStatusHistoryRepository
+            bookingStatusHistoryRepository;
 
     public BookingController(
             BookingService bookingService,
-            BookingStatusHistoryRepository bookingStatusHistoryRepository) {
+            BookingStatusHistoryRepository
+                    bookingStatusHistoryRepository) {
 
         this.bookingService = bookingService;
-        this.bookingStatusHistoryRepository = bookingStatusHistoryRepository;
+        this.bookingStatusHistoryRepository =
+                bookingStatusHistoryRepository;
     }
 
+    // ============================================================
+    // GET BOOKINGS FOR LOGGED-IN USER
+    // ============================================================
+
     @GetMapping
-    public List<Booking> getAllBookings(Authentication authentication) {
+    public List<Booking> getAllBookings(
+            Authentication authentication) {
 
         return bookingService.getBookingsForLoggedInUser(
                 authentication.getName()
         );
     }
+
+    // ============================================================
+    // GET CUSTOMER BOOKINGS
+    // ============================================================
 
     @GetMapping("/customer/{customerId}")
     public List<Booking> getBookingsByCustomerId(
@@ -50,6 +69,10 @@ public class BookingController {
         );
     }
 
+    // ============================================================
+    // GET CLEANER BOOKINGS
+    // ============================================================
+
     @GetMapping("/cleaner/{cleanerId}")
     public List<Booking> getBookingsByCleanerId(
             @PathVariable Long cleanerId,
@@ -60,6 +83,10 @@ public class BookingController {
                 authentication.getName()
         );
     }
+
+    // ============================================================
+    // GET SINGLE BOOKING
+    // ============================================================
 
     @GetMapping("/{bookingId}")
     public Optional<Booking> getBookingById(
@@ -72,6 +99,10 @@ public class BookingController {
         );
     }
 
+    // ============================================================
+    // GET BOOKING STATUS HISTORY
+    // ============================================================
+
     @GetMapping("/{bookingId}/history")
     public List<BookingStatusHistory> getBookingHistory(
             @PathVariable Long bookingId,
@@ -83,6 +114,10 @@ public class BookingController {
         );
     }
 
+    // ============================================================
+    // CREATE BOOKING
+    // ============================================================
+
     @PostMapping
     public Booking createBooking(
             @Valid @RequestBody BookingRequest request,
@@ -93,6 +128,10 @@ public class BookingController {
                 authentication.getName()
         );
     }
+
+    // ============================================================
+    // CANCEL BOOKING
+    // ============================================================
 
     @PutMapping("/{bookingId}/cancel/{customerId}")
     public Booking cancelBooking(
@@ -107,6 +146,27 @@ public class BookingController {
         );
     }
 
+    // ============================================================
+    // SMART CLEANER RECOMMENDATIONS
+    // ADMIN ONLY
+    // ============================================================
+
+    @GetMapping("/{bookingId}/recommended-cleaners")
+    public List<CleanerProfile> getRecommendedCleaners(
+            @PathVariable Long bookingId,
+            Authentication authentication) {
+
+        return bookingService.getRecommendedCleanersForLoggedInUser(
+                bookingId,
+                authentication.getName()
+        );
+    }
+
+    // ============================================================
+    // ASSIGN CLEANER
+    // ADMIN ONLY
+    // ============================================================
+
     @PutMapping("/{bookingId}/assign-cleaner")
     public Booking assignCleaner(
             @PathVariable Long bookingId,
@@ -120,6 +180,11 @@ public class BookingController {
         );
     }
 
+    // ============================================================
+    // UPDATE BOOKING STATUS
+    // CLEANER ONLY
+    // ============================================================
+
     @PutMapping("/{bookingId}/status/{cleanerId}")
     public Booking updateBookingStatus(
             @PathVariable Long bookingId,
@@ -132,6 +197,44 @@ public class BookingController {
                 cleanerId,
                 request,
                 authentication.getName()
+        );
+    }
+
+    // ============================================================
+    // RETRY AUTOMATIC CLEANER ASSIGNMENT
+    // ADMIN ONLY
+    // ============================================================
+
+    @PostMapping("/retry-cleaner-assignment")
+    public ResponseEntity<Map<String, Object>> retryCleanerAssignment(
+            Authentication authentication) {
+
+        // Verify that authentication exists.
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || authentication.getName() == null) {
+
+            return ResponseEntity
+                    .status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "message",
+                            "Authentication is required"
+                    ));
+        }
+
+        // BookingService verifies that the user has the ADMIN role.
+        int assignedCount =
+                bookingService.retryUnassignedBookingsForLoggedInUser(
+                        authentication.getName()
+                );
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "message",
+                        "Cleaner assignment retry completed",
+                        "assignedCount",
+                        assignedCount
+                )
         );
     }
 }

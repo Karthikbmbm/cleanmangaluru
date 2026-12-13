@@ -1,36 +1,39 @@
+
 package com.cleanmangaluru.dto;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 public class BookingRequest {
 
     @NotNull(message = "Customer ID is required")
+    @Positive(message = "Customer ID must be positive")
     private Long customerId;
 
     @NotNull(message = "Service ID is required")
+    @Positive(message = "Service ID must be positive")
     private Long serviceId;
 
     @NotNull(message = "Address ID is required")
+    @Positive(message = "Address ID must be positive")
     private Long addressId;
 
     @NotNull(message = "Booking date is required")
+    @FutureOrPresent(message = "Booking date cannot be in the past")
     private LocalDate bookingDate;
 
     @NotNull(message = "Booking time is required")
     private LocalTime bookingTime;
 
-    @NotNull(message = "Service price is required")
-    @DecimalMin(
-            value = "0.01",
-            message = "Service price must be greater than zero"
+    @Size(
+            max = 255,
+            message = "Customer notes cannot exceed 255 characters"
     )
-    private BigDecimal servicePrice;
-
     private String customerNotes;
 
     public BookingRequest() {
@@ -74,14 +77,6 @@ public class BookingRequest {
 
     public void setBookingTime(LocalTime bookingTime) {
         this.bookingTime = bookingTime;
-    }
-
-    public BigDecimal getServicePrice() {
-        return servicePrice;
-    }
-
-    public void setServicePrice(BigDecimal servicePrice) {
-        this.servicePrice = servicePrice;
     }
 
     public String getCustomerNotes() {

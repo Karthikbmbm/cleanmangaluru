@@ -39,7 +39,6 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-
         return new BCryptPasswordEncoder();
     }
 
@@ -83,19 +82,13 @@ public class SecurityConfig {
                 )
         );
 
-        configuration.setAllowedHeaders(
-                List.of("*")
-        );
-
+        configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration(
-                "/**",
-                configuration
-        );
+        source.registerCorsConfiguration("/**", configuration);
 
         return source;
     }
@@ -110,17 +103,14 @@ public class SecurityConfig {
 
         http
 
-            // Disable CSRF for stateless JWT authentication.
             .csrf(csrf -> csrf.disable())
 
-            // Enable CORS.
             .cors(cors ->
                     cors.configurationSource(
                             corsConfigurationSource()
                     )
             )
 
-            // Use stateless authentication.
             .sessionManagement(session ->
                     session.sessionCreationPolicy(
                             SessionCreationPolicy.STATELESS
@@ -133,48 +123,126 @@ public class SecurityConfig {
 
             .authorizeHttpRequests(auth -> auth
 
-                // Allow Spring Boot error handling.
                 .requestMatchers("/error").permitAll()
 
-                // Public login and registration.
+                // PUBLIC AUTHENTICATION
+
                 .requestMatchers(
-                        "/api/auth/**",
+                        HttpMethod.POST,
+                        "/api/auth/login",
                         "/api/users/register"
                 ).permitAll()
 
-                // Public services and public reviews.
+                // PUBLIC READ-ONLY ENDPOINTS
+
                 .requestMatchers(
+                        HttpMethod.GET,
                         "/api/reviews/public",
                         "/api/services",
-                        "/api/services/**"
+                        "/api/services/*"
                 ).permitAll()
 
-                // Admin-only APIs.
+                // ADMIN APIs
+
                 .requestMatchers(
                         "/api/admin/**"
                 ).hasRole("ADMIN")
 
-                // Authenticated users can view their own profile.
+                // USER PROFILE
+
                 .requestMatchers(
+                        HttpMethod.GET,
                         "/api/users/me"
                 ).authenticated()
 
-                // Admin-only user management.
+                // ADMIN USER MANAGEMENT
+
                 .requestMatchers(
                         "/api/users",
                         "/api/users/role/**",
                         "/api/users/*"
                 ).hasRole("ADMIN")
 
-                // Booking, address, review, complaint and payment APIs.
+                // =================================================
+                // PAYMENT AUTHORIZATION
+                // =================================================
+
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/payments",
+                        "/api/payments/*",
+                        "/api/payments/booking/*"
+                ).hasAnyRole("CUSTOMER", "ADMIN")
+
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/payments"
+                ).hasRole("CUSTOMER")
+
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/api/payments/booking/*/refund"
+                ).hasAnyRole("CUSTOMER", "ADMIN")
+
+                .requestMatchers(
+                        HttpMethod.PUT,
+                        "/api/payments/*/status",
+                        "/api/payments/*/refund-status"
+                ).hasRole("ADMIN")
+
+                // Local-only payment simulation.
+                // Also protected by the local controller/service profile.
+
+                .requestMatchers(
+                        HttpMethod.PUT,
+                        "/api/payments/*/simulate-success"
+                ).hasAnyRole("CUSTOMER", "ADMIN")
+
+                .requestMatchers(
+                        "/api/payments/**"
+                ).denyAll()
+
+                // =================================================
+                // NOTIFICATION AUTHORIZATION
+                // =================================================
+
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/notifications",
+                        "/api/notifications/unread"
+                ).hasAnyRole(
+                        "CUSTOMER",
+                        "CLEANER",
+                        "ADMIN"
+                )
+
+                .requestMatchers(
+                        HttpMethod.PUT,
+                        "/api/notifications/*/read"
+                ).hasAnyRole(
+                        "CUSTOMER",
+                        "CLEANER",
+                        "ADMIN"
+                )
+
+                // Deny other notification methods and routes.
+
+                .requestMatchers(
+                        "/api/notifications",
+                        "/api/notifications/**"
+                ).denyAll()
+
+                // =================================================
+                // BOOKING, ADDRESS, REVIEW AND COMPLAINT
+                // =================================================
+
                 .requestMatchers(
                         "/api/bookings",
                         "/api/bookings/**",
                         "/api/addresses",
                         "/api/addresses/**",
                         "/api/reviews/**",
-                        "/api/complaints/**",
-                        "/api/payments/**"
+                        "/api/complaints/**"
                 ).hasAnyRole(
                         "CUSTOMER",
                         "CLEANER",
@@ -182,7 +250,7 @@ public class SecurityConfig {
                 )
 
                 // =================================================
-                // CLEANER VERIFICATION — ADMIN ONLY
+                // CLEANER VERIFICATION - ADMIN ONLY
                 // =================================================
 
                 .requestMatchers(
@@ -205,20 +273,16 @@ public class SecurityConfig {
                         "ADMIN"
                 )
 
-                // All other endpoints require authentication.
-                .anyRequest().authenticated()
-            )
+                // =================================================
+                // DEFAULT SECURITY RULE
+                // =================================================
 
-            // ====================================================
-            // DISABLE DEFAULT LOGIN MECHANISMS
-            // ====================================================
+             // Deny every endpoint without an explicit authorization rule.
+                .anyRequest().denyAll()
+            )
 
             .formLogin(form -> form.disable())
             .httpBasic(basic -> basic.disable())
-
-            // ====================================================
-            // JWT AUTHENTICATION FILTER
-            // ====================================================
 
             .addFilterBefore(
                     jwtAuthenticationFilter,

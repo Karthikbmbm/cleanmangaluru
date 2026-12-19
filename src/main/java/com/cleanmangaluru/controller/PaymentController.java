@@ -89,18 +89,7 @@ public class PaymentController {
                 authentication.getName());
     }
 
-    /**
-     * Local testing only: simulate payment success.
-     * This must remain disabled outside the local profile.
-     */
-    @PostMapping("/{paymentId}/simulate-success")
-    public Payment simulatePaymentSuccess(
-            @PathVariable Long paymentId,
-            Authentication authentication) {
-        return paymentService.simulatePaymentSuccessForLoggedInUser(
-                paymentId,
-                authentication.getName());
-    }
+
 
     /**
      * Request refund tracking for a successfully paid, cancelled booking.

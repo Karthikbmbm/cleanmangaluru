@@ -1,3 +1,4 @@
+
 package com.cleanmangaluru.dto;
 
 import java.math.BigDecimal;
@@ -20,8 +21,6 @@ public class PaymentRequest {
 
     @NotBlank(message = "Payment method is required")
     private String paymentMethod;
-
-    private String transactionReference;
 
     public PaymentRequest() {
     }
@@ -48,13 +47,5 @@ public class PaymentRequest {
 
     public void setPaymentMethod(String paymentMethod) {
         this.paymentMethod = paymentMethod;
-    }
-
-    public String getTransactionReference() {
-        return transactionReference;
-    }
-
-    public void setTransactionReference(String transactionReference) {
-        this.transactionReference = transactionReference;
     }
 }

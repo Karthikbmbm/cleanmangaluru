@@ -18,8 +18,13 @@ public class AddressController {
     private final AddressService addressService;
 
     public AddressController(AddressService addressService) {
+
         this.addressService = addressService;
     }
+
+    // ============================================================
+    // GET ALL ADDRESSES
+    // ============================================================
 
     @GetMapping
     public List<Address> getAllAddresses(
@@ -29,6 +34,10 @@ public class AddressController {
                 authentication.getName()
         );
     }
+
+    // ============================================================
+    // GET ADDRESS BY ID
+    // ============================================================
 
     @GetMapping("/{addressId}")
     public Address getAddressById(
@@ -40,6 +49,25 @@ public class AddressController {
                 authentication.getName()
         );
     }
+
+    // ============================================================
+    // GET ADDRESS FOR BOOKING
+    // ============================================================
+
+    @GetMapping("/booking/{bookingId}")
+    public Address getAddressForBooking(
+            @PathVariable Long bookingId,
+            Authentication authentication) {
+
+        return addressService.getAddressForBookingForLoggedInUser(
+                bookingId,
+                authentication.getName()
+        );
+    }
+
+    // ============================================================
+    // CREATE ADDRESS
+    // ============================================================
 
     @PostMapping
     public Address createAddress(

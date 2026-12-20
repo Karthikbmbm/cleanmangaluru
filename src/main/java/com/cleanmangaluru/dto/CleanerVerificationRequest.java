@@ -7,8 +7,8 @@ public class CleanerVerificationRequest {
 
     @NotBlank(message = "Verification status is required")
     @Pattern(
-            regexp = "VERIFIED|REJECTED",
-            message = "Verification status must be VERIFIED or REJECTED"
+        regexp = "VERIFIED|REJECTED",
+        message = "Verification status must be VERIFIED or REJECTED"
     )
     private String verificationStatus;
 

@@ -1,3 +1,4 @@
+
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.dto.LoginRequest;
@@ -25,6 +26,10 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
+
+    // =====================================================
+    // LOGIN
+    // =====================================================
 
     public LoginResponse login(LoginRequest request) {
 

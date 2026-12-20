@@ -1,17 +1,25 @@
+
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.dto.CleanerAvailabilityRequest;
 import com.cleanmangaluru.dto.CleanerProfileRequest;
 import com.cleanmangaluru.dto.CleanerProfileUpdateRequest;
 import com.cleanmangaluru.dto.CleanerVerificationRequest;
+
 import com.cleanmangaluru.entity.CleanerProfile;
 import com.cleanmangaluru.entity.User;
+
 import com.cleanmangaluru.exception.ResourceNotFoundException;
+
 import com.cleanmangaluru.repository.CleanerProfileRepository;
 import com.cleanmangaluru.repository.UserRepository;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,17 +41,18 @@ public class CleanerProfileService {
     // GET ALL CLEANER PROFILES
     // =========================================================
 
+    @Transactional(readOnly = true)
     public List<CleanerProfile> getAllCleanerProfiles(
             String loggedInEmail) {
 
         User user = getUserByEmail(loggedInEmail);
 
-        // ADMIN can see all cleaner profiles
+        // ADMIN can see all cleaner profiles.
         if ("ADMIN".equals(user.getRole())) {
             return cleanerProfileRepository.findAll();
         }
 
-        // CLEANER can see only their own profile
+        // CLEANER can see only their own profile.
         if ("CLEANER".equals(user.getRole())) {
 
             Optional<CleanerProfile> profile =
@@ -54,8 +63,7 @@ public class CleanerProfileService {
             return profile.map(List::of).orElseGet(List::of);
         }
 
-        // CUSTOMER can see available cleaners
-        // but not all cleaner profile details
+        // CUSTOMER can see verified, available cleaners only.
         if ("CUSTOMER".equals(user.getRole())) {
 
             return cleanerProfileRepository
@@ -65,29 +73,21 @@ public class CleanerProfileService {
                     );
         }
 
-        throw new ResourceNotFoundException(
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
                 "You are not allowed to access cleaner profiles"
         );
     }
-
 
     // =========================================================
     // GET AVAILABLE CLEANERS
     // =========================================================
 
+    @Transactional(readOnly = true)
     public List<CleanerProfile> getAvailableCleaners(
             String loggedInEmail) {
 
         User user = getUserByEmail(loggedInEmail);
-
-        /*
-         * Customers need to see available cleaners
-         * for booking.
-         *
-         * Admins can also see available cleaners.
-         *
-         * Cleaners can see available cleaners as well.
-         */
 
         if ("CUSTOMER".equals(user.getRole())
                 || "ADMIN".equals(user.getRole())
@@ -100,16 +100,17 @@ public class CleanerProfileService {
                     );
         }
 
-        throw new ResourceNotFoundException(
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
                 "You are not allowed to access available cleaners"
         );
     }
 
-
     // =========================================================
-    // GET CLEANER BY ID
+    // GET CLEANER PROFILE BY CLEANER ID
     // =========================================================
 
+    @Transactional(readOnly = true)
     public Optional<CleanerProfile>
     getCleanerProfileByIdForLoggedInUser(
             Long cleanerId,
@@ -125,18 +126,19 @@ public class CleanerProfileService {
                                 )
                         );
 
-        // ADMIN can view any cleaner
+        // ADMIN can view any cleaner profile.
         if ("ADMIN".equals(user.getRole())) {
             return Optional.of(cleanerProfile);
         }
 
-        // CLEANER can view only their own profile
+        // CLEANER can view only their own profile.
         if ("CLEANER".equals(user.getRole())) {
 
             if (!cleanerProfile.getUserId()
                     .equals(user.getUserId())) {
 
-                throw new ResourceNotFoundException(
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "You can access only your own cleaner profile"
                 );
             }
@@ -144,7 +146,7 @@ public class CleanerProfileService {
             return Optional.of(cleanerProfile);
         }
 
-        // CUSTOMER can view only VERIFIED cleaners
+        // CUSTOMER can view only verified cleaner profiles.
         if ("CUSTOMER".equals(user.getRole())) {
 
             if (!"VERIFIED".equals(
@@ -158,16 +160,17 @@ public class CleanerProfileService {
             return Optional.of(cleanerProfile);
         }
 
-        throw new ResourceNotFoundException(
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
                 "You are not allowed to access this cleaner profile"
         );
     }
 
-
     // =========================================================
-    // GET CLEANER BY USER ID
+    // GET CLEANER PROFILE BY USER ID
     // =========================================================
 
+    @Transactional(readOnly = true)
     public Optional<CleanerProfile>
     getCleanerProfileByUserIdForLoggedInUser(
             Long userId,
@@ -175,111 +178,96 @@ public class CleanerProfileService {
 
         User loggedInUser = getUserByEmail(loggedInEmail);
 
-        // ADMIN can view any cleaner profile
+        // ADMIN can view any cleaner profile.
         if ("ADMIN".equals(loggedInUser.getRole())) {
 
-            return cleanerProfileRepository
-                    .findByUserId(userId);
+            return cleanerProfileRepository.findByUserId(userId);
         }
 
-        // CLEANER can view only their own profile
+        // CLEANER can view only their own profile.
         if ("CLEANER".equals(loggedInUser.getRole())) {
 
             if (!loggedInUser.getUserId().equals(userId)) {
 
-                throw new ResourceNotFoundException(
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "You can access only your own cleaner profile"
                 );
             }
 
-            return cleanerProfileRepository
-                    .findByUserId(userId);
+            return cleanerProfileRepository.findByUserId(userId);
         }
 
-        // CUSTOMER is not allowed to search profiles by user ID
-        throw new ResourceNotFoundException(
-                "You are not allowed to access cleaner profile by user ID"
+        // CUSTOMER cannot search profiles by user ID.
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You are not allowed to access cleaner profiles by user ID"
         );
     }
 
-
     // =========================================================
-    // CREATE CLEANER PROFILE
+    // APPLY TO BECOME A CLEANER
     // =========================================================
 
+    @Transactional
     public CleanerProfile createCleanerProfileForLoggedInUser(
             CleanerProfileRequest request,
             String loggedInEmail) {
 
-        User loggedInUser = getUserByEmail(loggedInEmail);
+        User applicant = getUserByEmail(loggedInEmail);
 
-        /*
-         * Only ADMIN can create a cleaner profile.
-         *
-         * This prevents a customer from creating
-         * a cleaner profile for another user.
-         */
+        // Only active customers can apply.
+        if (!Boolean.TRUE.equals(applicant.getActive())) {
 
-        if (!"ADMIN".equals(loggedInUser.getRole())) {
-
-            throw new ResourceNotFoundException(
-                    "Only admin can create cleaner profiles"
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Inactive users cannot apply to become cleaners"
             );
         }
 
-        if (!userRepository.existsById(request.getUserId())) {
+        if (!"CUSTOMER".equals(applicant.getRole())) {
 
-            throw new ResourceNotFoundException(
-                    "User does not exist"
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only customers can apply to become cleaners"
             );
         }
 
+        // Prevent duplicate applications.
         if (cleanerProfileRepository
-                .findByUserId(request.getUserId())
+                .findByUserId(applicant.getUserId())
                 .isPresent()) {
 
-            throw new ResourceNotFoundException(
-                    "Cleaner profile already exists for this user"
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A cleaner application already exists for this account"
             );
         }
 
-        CleanerProfile cleanerProfile =
-                new CleanerProfile();
+        CleanerProfile cleanerProfile = new CleanerProfile();
 
-        cleanerProfile.setUserId(
-                request.getUserId()
-        );
+        // Use the authenticated user's ID.
+        cleanerProfile.setUserId(applicant.getUserId());
 
         cleanerProfile.setExperienceYears(
                 request.getExperienceYears()
         );
 
-        cleanerProfile.setVerificationStatus(
-                "PENDING"
-        );
+        cleanerProfile.setVerificationStatus("PENDING");
+        cleanerProfile.setRating(BigDecimal.ZERO);
+        cleanerProfile.setTotalJobsCompleted(0);
 
-        cleanerProfile.setRating(
-                java.math.BigDecimal.ZERO
-        );
+        // Pending applicants cannot receive bookings.
+        cleanerProfile.setAvailable(false);
 
-        cleanerProfile.setTotalJobsCompleted(
-                0
-        );
-
-        cleanerProfile.setAvailable(
-                true
-        );
-
-        return cleanerProfileRepository.save(
-                cleanerProfile
-        );
+        return cleanerProfileRepository.save(cleanerProfile);
     }
 
-
     // =========================================================
-    // UPDATE AVAILABILITY
+    // UPDATE CLEANER AVAILABILITY
     // =========================================================
 
+    @Transactional
     public CleanerProfile updateAvailabilityForLoggedInUser(
             Long cleanerId,
             CleanerAvailabilityRequest request,
@@ -287,119 +275,188 @@ public class CleanerProfileService {
 
         User user = getUserByEmail(loggedInEmail);
 
+        // Acquire pessimistic write lock.
+        // Booking assignment uses the same lock.
         CleanerProfile cleanerProfile =
-                cleanerProfileRepository.findById(cleanerId)
+                cleanerProfileRepository.findByCleanerIdForUpdate(cleanerId)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException(
                                         "Cleaner profile does not exist"
                                 )
                         );
 
-        // ADMIN can update any cleaner availability
+        // ADMIN can update availability.
         if ("ADMIN".equals(user.getRole())) {
 
-            cleanerProfile.setAvailable(
-                    request.getAvailable()
-            );
+            // Do not make pending or rejected profiles available.
+            if (Boolean.TRUE.equals(request.getAvailable())
+                    && !"VERIFIED".equals(
+                            cleanerProfile.getVerificationStatus())) {
 
-            return cleanerProfileRepository.save(
-                    cleanerProfile
-            );
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Only verified cleaners can be made available"
+                );
+            }
+
+            cleanerProfile.setAvailable(request.getAvailable());
+
+            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        // CLEANER can update only their own availability
+        // CLEANER can update only their own availability.
         if ("CLEANER".equals(user.getRole())) {
 
             if (!cleanerProfile.getUserId()
                     .equals(user.getUserId())) {
 
-                throw new ResourceNotFoundException(
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "You can update only your own availability"
                 );
             }
 
-            /*
-             * Cleaner should be VERIFIED before becoming available.
-             */
-
             if (!"VERIFIED".equals(
                     cleanerProfile.getVerificationStatus())) {
 
-                throw new ResourceNotFoundException(
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "Only verified cleaners can change availability"
                 );
             }
 
-            cleanerProfile.setAvailable(
-                    request.getAvailable()
-            );
+            cleanerProfile.setAvailable(request.getAvailable());
 
-            return cleanerProfileRepository.save(
-                    cleanerProfile
-            );
+            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        throw new ResourceNotFoundException(
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
                 "You are not allowed to update cleaner availability"
         );
     }
 
-
     // =========================================================
-    // UPDATE VERIFICATION STATUS
+    // ADMIN APPROVES OR REJECTS CLEANER APPLICATION
     // =========================================================
 
+    @Transactional
     public CleanerProfile updateVerificationStatusForLoggedInUser(
             Long cleanerId,
             CleanerVerificationRequest request,
             String loggedInEmail) {
 
-        User user = getUserByEmail(loggedInEmail);
+        User admin = getUserByEmail(loggedInEmail);
 
-        /*
-         * Only ADMIN can verify or reject cleaners.
-         */
+        // Only administrators can approve or reject applications.
+        if (!"ADMIN".equals(admin.getRole())) {
 
-        if (!"ADMIN".equals(user.getRole())) {
-
-            throw new ResourceNotFoundException(
-                    "Only admin can update cleaner verification status"
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only administrators can verify or reject cleaners"
             );
         }
 
+        // Acquire the same pessimistic write lock.
         CleanerProfile cleanerProfile =
-                cleanerProfileRepository.findById(cleanerId)
+                cleanerProfileRepository.findByCleanerIdForUpdate(cleanerId)
                         .orElseThrow(() ->
                                 new ResourceNotFoundException(
                                         "Cleaner profile does not exist"
                                 )
                         );
 
-        cleanerProfile.setVerificationStatus(
-                request.getVerificationStatus()
+        User applicant = userRepository.findById(
+                cleanerProfile.getUserId()
+        ).orElseThrow(() ->
+                new ResourceNotFoundException(
+                        "The user associated with this cleaner profile does not exist"
+                )
         );
 
-        /*
-         * If cleaner is not VERIFIED,
-         * they should not remain available.
-         */
+        String status = request.getVerificationStatus();
 
-        if (!"VERIFIED".equals(
-                request.getVerificationStatus())) {
+        // -----------------------------------------------------
+        // APPROVE APPLICATION
+        // -----------------------------------------------------
 
+        if ("VERIFIED".equals(status)) {
+
+            if (!Boolean.TRUE.equals(applicant.getActive())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "An inactive user cannot be approved as a cleaner"
+                );
+            }
+
+            /*
+             * Do not promote administrators or unrelated roles
+             * through the cleaner application workflow.
+             */
+            if (!"CUSTOMER".equals(applicant.getRole())
+                    && !"CLEANER".equals(applicant.getRole())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "This account cannot be approved as a cleaner"
+                );
+            }
+
+            // Update the associated user's role.
+            applicant.setRole("CLEANER");
+
+            userRepository.save(applicant);
+
+            // Update the cleaner profile.
+            cleanerProfile.setVerificationStatus("VERIFIED");
+
+            // Approval does not automatically enable availability.
             cleanerProfile.setAvailable(false);
         }
 
-        return cleanerProfileRepository.save(
-                cleanerProfile
-        );
-    }
+        // -----------------------------------------------------
+        // REJECT APPLICATION
+        // -----------------------------------------------------
 
+        else if ("REJECTED".equals(status)) {
+
+            /*
+             * Rejection is intended for customer applications.
+             * Do not silently downgrade an existing CLEANER account.
+             */
+            if (!"CUSTOMER".equals(applicant.getRole())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Only a customer application can be rejected through this workflow"
+                );
+            }
+
+            cleanerProfile.setVerificationStatus("REJECTED");
+            cleanerProfile.setAvailable(false);
+        }
+
+        // -----------------------------------------------------
+        // INVALID STATUS
+        // -----------------------------------------------------
+
+        else {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Verification status must be VERIFIED or REJECTED"
+            );
+        }
+
+        return cleanerProfileRepository.save(cleanerProfile);
+    }
 
     // =========================================================
     // UPDATE CLEANER PROFILE
     // =========================================================
 
+    @Transactional
     public CleanerProfile updateCleanerProfileForLoggedInUser(
             Long cleanerId,
             CleanerProfileUpdateRequest request,
@@ -415,25 +472,24 @@ public class CleanerProfileService {
                                 )
                         );
 
-        // ADMIN can update any cleaner profile
+        // ADMIN can update any cleaner profile.
         if ("ADMIN".equals(user.getRole())) {
 
             cleanerProfile.setExperienceYears(
                     request.getExperienceYears()
             );
 
-            return cleanerProfileRepository.save(
-                    cleanerProfile
-            );
+            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        // CLEANER can update only their own profile
+        // CLEANER can update their own profile.
         if ("CLEANER".equals(user.getRole())) {
 
             if (!cleanerProfile.getUserId()
                     .equals(user.getUserId())) {
 
-                throw new ResourceNotFoundException(
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
                         "You can update only your own cleaner profile"
                 );
             }
@@ -442,16 +498,14 @@ public class CleanerProfileService {
                     request.getExperienceYears()
             );
 
-            return cleanerProfileRepository.save(
-                    cleanerProfile
-            );
+            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        throw new ResourceNotFoundException(
+        throw new ResponseStatusException(
+                HttpStatus.FORBIDDEN,
                 "You are not allowed to update cleaner profiles"
         );
     }
-
 
     // =========================================================
     // HELPER METHOD

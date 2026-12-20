@@ -7,6 +7,7 @@ import com.cleanmangaluru.service.ReviewService;
 
 import jakarta.validation.Valid;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,8 +20,19 @@ public class ReviewController {
     private final ReviewService reviewService;
 
     public ReviewController(ReviewService reviewService) {
-
         this.reviewService = reviewService;
+    }
+
+    // ============================================================
+    // PUBLIC REVIEWS FOR HOME PAGE
+    // ============================================================
+
+    @GetMapping("/public")
+    public ResponseEntity<List<Review>> getPublicReviews() {
+
+        return ResponseEntity.ok(
+                reviewService.getAllReviews()
+        );
     }
 
     // ============================================================
@@ -65,7 +77,6 @@ public class ReviewController {
             return null;
         }
 
-        // Reuse ownership/security check
         return reviewService.getReviewByIdForLoggedInUser(
                 review.getReviewId(),
                 authentication.getName());

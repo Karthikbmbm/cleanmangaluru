@@ -19,6 +19,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     boolean existsByBookingId(Long bookingId);
 
+    // Lock payment row when changing payment or refund state.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT p
@@ -27,4 +28,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             """)
     Optional<Payment> findByIdForUpdate(
             @Param("paymentId") Long paymentId);
+
+    // Lock the payment associated with a booking during refund preparation.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p
+            FROM Payment p
+            WHERE p.bookingId = :bookingId
+            """)
+    Optional<Payment> findByBookingIdForUpdate(
+            @Param("bookingId") Long bookingId);
 }

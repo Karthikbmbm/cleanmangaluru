@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+
 import java.util.List;
 import java.util.Optional;
 
@@ -145,7 +146,8 @@ public class PaymentService {
                     "Payment success must be confirmed through an authorized verification flow");
         }
 
-        Payment payment = paymentRepository.findById(paymentId)
+        // Lock the payment row before checking and changing its status.
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Payment does not exist"));
 
@@ -192,7 +194,8 @@ public class PaymentService {
                     "You are not allowed to simulate payment success");
         }
 
-        Payment payment = paymentRepository.findById(paymentId)
+        // Lock the payment row before checking its current status.
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Payment does not exist"));
 
@@ -396,7 +399,8 @@ public class PaymentService {
 
         User user = getUserByEmail(email);
 
-        Payment payment = paymentRepository.findById(paymentId)
+        // Lock the payment row before checking its status.
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Payment does not exist"));
 
@@ -533,19 +537,12 @@ public class PaymentService {
                     "A refund can be requested only for a cancelled booking");
         }
 
-        List<Payment> payments = paymentRepository.findByBookingId(bookingId);
-
-        if (payments.isEmpty()) {
-            throw new ResourceNotFoundException(
-                    "No payment exists for this booking");
-        }
-
-        if (payments.size() != 1) {
-            throw new ResourceNotFoundException(
-                    "Expected exactly one payment for this booking");
-        }
-
-        Payment payment = payments.get(0);
+        // Lock the payment row so simultaneous refund requests cannot
+        // both pass the NOT_REQUIRED status check.
+        Payment payment = paymentRepository.findByBookingIdForUpdate(bookingId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "No payment exists for this booking"));
 
         if (!"SUCCESS".equals(payment.getPaymentStatus())) {
             throw new ResourceNotFoundException(
@@ -591,7 +588,8 @@ public class PaymentService {
                     "Only administrators can update refund tracking");
         }
 
-        Payment payment = paymentRepository.findById(paymentId)
+        // Lock the payment row before validating the refund transition.
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Payment does not exist"));
 

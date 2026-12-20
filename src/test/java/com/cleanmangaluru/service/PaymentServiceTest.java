@@ -4,8 +4,10 @@ package com.cleanmangaluru.service;
 import com.cleanmangaluru.entity.Booking;
 import com.cleanmangaluru.entity.Payment;
 import com.cleanmangaluru.entity.User;
+
 import com.cleanmangaluru.exception.ForbiddenOperationException;
 import com.cleanmangaluru.exception.ResourceNotFoundException;
+
 import com.cleanmangaluru.repository.BookingRepository;
 import com.cleanmangaluru.repository.PaymentRepository;
 import com.cleanmangaluru.repository.UserRepository;
@@ -13,6 +15,7 @@ import com.cleanmangaluru.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -24,7 +27,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
 import java.math.BigDecimal;
-
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -103,7 +105,8 @@ class PaymentServiceTest {
         when(userRepository.findByEmail(ADMIN_EMAIL))
                 .thenReturn(Optional.of(admin));
 
-        when(paymentRepository.findById(PAYMENT_ID))
+        // Updated: refund status operations now lock the payment row.
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
                 .thenReturn(Optional.of(payment));
     }
 
@@ -147,7 +150,8 @@ class PaymentServiceTest {
 
     private void arrangePayment() {
 
-        when(paymentRepository.findById(PAYMENT_ID))
+        // Updated: payment simulation now uses the locking lookup.
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
                 .thenReturn(Optional.of(payment));
     }
 
@@ -194,6 +198,7 @@ class PaymentServiceTest {
 
         assertEquals(requestedStatus, result.getRefundStatus());
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
         verify(paymentRepository).save(payment);
     }
 
@@ -222,6 +227,9 @@ class PaymentServiceTest {
                         ADMIN_EMAIL
                 )
         );
+
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+        verify(paymentRepository, never()).save(any(Payment.class));
     }
 
     /**
@@ -245,6 +253,8 @@ class PaymentServiceTest {
                 "Refund status must be PROCESSING or FAILED",
                 exception.getMessage()
         );
+
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
     }
 
     /**
@@ -267,6 +277,10 @@ class PaymentServiceTest {
                         ADMIN_EMAIL
                 )
         );
+
+        // Role validation must happen before payment lookup.
+        verify(paymentRepository, never())
+                .findByIdForUpdate(PAYMENT_ID);
     }
 
     // ============================================================
@@ -307,6 +321,7 @@ class PaymentServiceTest {
         assertEquals("SUCCESS", result.getPaymentStatus());
         assertNotNull(result.getPaidAt());
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
         verify(paymentRepository).save(payment);
 
         verify(cleanerEarningService, never())
@@ -349,6 +364,8 @@ class PaymentServiceTest {
                 )
         );
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+
         verify(paymentRepository, never())
                 .save(any(Payment.class));
     }
@@ -376,8 +393,9 @@ class PaymentServiceTest {
                 )
         );
 
+        // Cleaner must be rejected before payment lookup.
         verify(paymentRepository, never())
-                .findById(PAYMENT_ID);
+                .findByIdForUpdate(PAYMENT_ID);
 
         verify(paymentRepository, never())
                 .save(any(Payment.class));
@@ -410,6 +428,7 @@ class PaymentServiceTest {
         assertEquals("SUCCESS", result.getPaymentStatus());
         assertNotNull(result.getPaidAt());
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
         verify(paymentRepository).save(payment);
     }
 
@@ -433,6 +452,8 @@ class PaymentServiceTest {
 
         assertSame(payment, result);
         assertEquals("SUCCESS", result.getPaymentStatus());
+
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
 
         verify(paymentRepository, never())
                 .save(any(Payment.class));
@@ -472,6 +493,8 @@ class PaymentServiceTest {
                 )
         );
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+
         verify(paymentRepository, never())
                 .save(any(Payment.class));
     }
@@ -507,6 +530,8 @@ class PaymentServiceTest {
                 )
         );
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+
         verify(paymentRepository, never())
                 .save(any(Payment.class));
     }
@@ -533,7 +558,7 @@ class PaymentServiceTest {
                 .findByEmail(ADMIN_EMAIL);
 
         verify(paymentRepository, never())
-                .findById(PAYMENT_ID);
+                .findByIdForUpdate(PAYMENT_ID);
 
         verify(paymentRepository, never())
                 .save(any(Payment.class));
@@ -559,7 +584,315 @@ class PaymentServiceTest {
                 )
         );
 
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+
         verify(paymentRepository, never())
                 .save(any(Payment.class));
     }
+
+    // ============================================================
+    // REFUND PREPARATION TESTS
+    // ============================================================
+
+    /**
+     * A customer can request a refund for their own cancelled booking
+     * when its payment is successful.
+     */
+    @Test
+    void customerCanPrepareRefundForOwnCancelledBooking() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        payment.setPaymentStatus("SUCCESS");
+        payment.setRefundStatus("NOT_REQUIRED");
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        when(paymentRepository.findByBookingIdForUpdate(BOOKING_ID))
+                .thenReturn(Optional.of(payment));
+
+        when(paymentRepository.save(any(Payment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        Payment result = paymentService.prepareRefundForCancelledBooking(
+                BOOKING_ID,
+                CUSTOMER_EMAIL
+        );
+
+        assertEquals("PENDING", result.getRefundStatus());
+        assertEquals(PAYMENT_AMOUNT, result.getRefundAmount());
+        assertNotNull(result.getRefundRequestedAt());
+
+        assertEquals(null, result.getRefundCompletedAt());
+        assertEquals(null, result.getRefundReference());
+
+        verify(paymentRepository)
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository).save(payment);
+    }
+
+    /**
+     * A customer cannot request a refund for another customer's booking.
+     */
+    @Test
+    void customerCannotRequestRefundForAnotherCustomersBooking() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                OTHER_CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        assertThrows(
+                ForbiddenOperationException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository, never())
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    /**
+     * Refunds cannot be prepared for bookings that are not cancelled.
+     */
+    @Test
+    void shouldRejectRefundForNonCancelledBooking() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "COMPLETED",
+                PAYMENT_AMOUNT
+        );
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository, never())
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    /**
+     * Refund preparation must fail when no payment exists.
+     */
+    @Test
+    void shouldRejectRefundWhenPaymentDoesNotExist() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        when(paymentRepository.findByBookingIdForUpdate(BOOKING_ID))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository)
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    /**
+     * Only successful payments can be considered for refunds.
+     */
+    @Test
+    void shouldRejectRefundForUnsuccessfulPayment() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        payment.setPaymentStatus("PENDING");
+        payment.setRefundStatus("NOT_REQUIRED");
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        when(paymentRepository.findByBookingIdForUpdate(BOOKING_ID))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository)
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    /**
+     * A second refund request must be rejected.
+     */
+    @Test
+    void shouldRejectDuplicateRefundRequest() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        payment.setPaymentStatus("SUCCESS");
+        payment.setRefundStatus("PENDING");
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        when(paymentRepository.findByBookingIdForUpdate(BOOKING_ID))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository)
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    /**
+     * A refund cannot exceed or use an invalid payment amount.
+     */
+    @Test
+    void shouldRejectRefundForInvalidPaymentAmount() {
+
+        User customer = createUser(
+                CUSTOMER_ID,
+                CUSTOMER_EMAIL,
+                "CUSTOMER"
+        );
+
+        Booking booking = createBooking(
+                CUSTOMER_ID,
+                "CANCELLED",
+                PAYMENT_AMOUNT
+        );
+
+        payment.setPaymentStatus("SUCCESS");
+        payment.setRefundStatus("NOT_REQUIRED");
+        payment.setAmount(BigDecimal.ZERO);
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL))
+                .thenReturn(Optional.of(customer));
+
+        arrangeBooking(booking);
+
+        when(paymentRepository.findByBookingIdForUpdate(BOOKING_ID))
+                .thenReturn(Optional.of(payment));
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.prepareRefundForCancelledBooking(
+                        BOOKING_ID,
+                        CUSTOMER_EMAIL
+                )
+        );
+
+        verify(paymentRepository)
+                .findByBookingIdForUpdate(BOOKING_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
 }

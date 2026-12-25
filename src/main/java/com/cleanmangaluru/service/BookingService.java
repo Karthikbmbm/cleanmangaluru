@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.dto.BookingRequest;
@@ -567,6 +566,7 @@ public class BookingService {
     // SECURE BOOKING CANCELLATION
     // ============================================================
 
+    @Transactional
     public Booking cancelBookingForLoggedInUser(
             Long bookingId,
             Long customerId,

@@ -1,13 +1,12 @@
 
 package com.cleanmangaluru.service;
 
+import com.cleanmangaluru.dto.PaymentStatusRequest;
 import com.cleanmangaluru.entity.Booking;
 import com.cleanmangaluru.entity.Payment;
 import com.cleanmangaluru.entity.User;
-
 import com.cleanmangaluru.exception.ForbiddenOperationException;
 import com.cleanmangaluru.exception.ResourceNotFoundException;
-
 import com.cleanmangaluru.repository.BookingRepository;
 import com.cleanmangaluru.repository.PaymentRepository;
 import com.cleanmangaluru.repository.UserRepository;
@@ -15,7 +14,6 @@ import com.cleanmangaluru.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -27,11 +25,13 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -105,7 +105,6 @@ class PaymentServiceTest {
         when(userRepository.findByEmail(ADMIN_EMAIL))
                 .thenReturn(Optional.of(admin));
 
-        // Updated: refund status operations now lock the payment row.
         when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
                 .thenReturn(Optional.of(payment));
     }
@@ -150,7 +149,6 @@ class PaymentServiceTest {
 
     private void arrangePayment() {
 
-        // Updated: payment simulation now uses the locking lookup.
         when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
                 .thenReturn(Optional.of(payment));
     }
@@ -171,9 +169,6 @@ class PaymentServiceTest {
     // REFUND STATUS TESTS
     // ============================================================
 
-    /**
-     * Tests refund status transitions that should succeed.
-     */
     @ParameterizedTest(name = "{0} -> {1} should be accepted")
     @CsvSource({
             "PENDING, PROCESSING",
@@ -202,9 +197,6 @@ class PaymentServiceTest {
         verify(paymentRepository).save(payment);
     }
 
-    /**
-     * Tests refund status transitions that should fail.
-     */
     @ParameterizedTest(name = "{0} -> {1} should be rejected")
     @CsvSource({
             "PROCESSING, PROCESSING",
@@ -229,12 +221,11 @@ class PaymentServiceTest {
         );
 
         verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
-        verify(paymentRepository, never()).save(any(Payment.class));
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
     }
 
-    /**
-     * An administrator must not manually mark a refund COMPLETED.
-     */
     @Test
     void shouldRejectManualCompletedStatus() {
 
@@ -257,9 +248,6 @@ class PaymentServiceTest {
         verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
     }
 
-    /**
-     * A customer must not update refund tracking status.
-     */
     @Test
     void shouldRejectCustomerUpdatingRefundStatus() {
 
@@ -278,7 +266,6 @@ class PaymentServiceTest {
                 )
         );
 
-        // Role validation must happen before payment lookup.
         verify(paymentRepository, never())
                 .findByIdForUpdate(PAYMENT_ID);
     }
@@ -287,11 +274,6 @@ class PaymentServiceTest {
     // LOCAL PAYMENT SIMULATION TESTS
     // ============================================================
 
-    /**
-     * TEST 12:
-     * A customer can simulate successful payment
-     * for their own pending booking.
-     */
     @Test
     void customerCanSimulateOwnPendingPayment() {
 
@@ -333,10 +315,6 @@ class PaymentServiceTest {
                 );
     }
 
-    /**
-     * TEST 13:
-     * A customer cannot simulate another customer's payment.
-     */
     @Test
     void customerCannotSimulateAnotherCustomersPayment() {
 
@@ -370,10 +348,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * TEST 14:
-     * A cleaner cannot simulate payment success.
-     */
     @Test
     void cleanerCannotSimulatePaymentSuccess() {
 
@@ -393,7 +367,6 @@ class PaymentServiceTest {
                 )
         );
 
-        // Cleaner must be rejected before payment lookup.
         verify(paymentRepository, never())
                 .findByIdForUpdate(PAYMENT_ID);
 
@@ -401,10 +374,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * TEST 15:
-     * An administrator can simulate a pending payment.
-     */
     @Test
     void adminCanSimulatePendingPayment() {
 
@@ -432,10 +401,6 @@ class PaymentServiceTest {
         verify(paymentRepository).save(payment);
     }
 
-    /**
-     * TEST 16:
-     * An already successful payment must not be processed again.
-     */
     @Test
     void shouldNotProcessAlreadySuccessfulPaymentAgain() {
 
@@ -462,10 +427,6 @@ class PaymentServiceTest {
                 .findById(BOOKING_ID);
     }
 
-    /**
-     * TEST 17:
-     * A cancelled booking cannot receive simulated payment success.
-     */
     @Test
     void shouldRejectPaymentSimulationForCancelledBooking() {
 
@@ -499,10 +460,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * TEST 18:
-     * A payment amount must match the booking service price.
-     */
     @Test
     void shouldRejectPaymentWhenAmountDoesNotMatchBooking() {
 
@@ -536,10 +493,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * TEST 19:
-     * Payment simulation must be unavailable outside local profile.
-     */
     @Test
     void shouldRejectPaymentSimulationOutsideLocalProfile() {
 
@@ -564,10 +517,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * Additional test:
-     * A failed payment cannot be simulated as successful.
-     */
     @Test
     void shouldRejectSimulationForFailedPayment() {
 
@@ -594,10 +543,6 @@ class PaymentServiceTest {
     // REFUND PREPARATION TESTS
     // ============================================================
 
-    /**
-     * A customer can request a refund for their own cancelled booking
-     * when its payment is successful.
-     */
     @Test
     void customerCanPrepareRefundForOwnCancelledBooking() {
 
@@ -636,8 +581,8 @@ class PaymentServiceTest {
         assertEquals(PAYMENT_AMOUNT, result.getRefundAmount());
         assertNotNull(result.getRefundRequestedAt());
 
-        assertEquals(null, result.getRefundCompletedAt());
-        assertEquals(null, result.getRefundReference());
+        assertNull(result.getRefundCompletedAt());
+        assertNull(result.getRefundReference());
 
         verify(paymentRepository)
                 .findByBookingIdForUpdate(BOOKING_ID);
@@ -645,9 +590,6 @@ class PaymentServiceTest {
         verify(paymentRepository).save(payment);
     }
 
-    /**
-     * A customer cannot request a refund for another customer's booking.
-     */
     @Test
     void customerCannotRequestRefundForAnotherCustomersBooking() {
 
@@ -683,9 +625,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * Refunds cannot be prepared for bookings that are not cancelled.
-     */
     @Test
     void shouldRejectRefundForNonCancelledBooking() {
 
@@ -721,9 +660,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * Refund preparation must fail when no payment exists.
-     */
     @Test
     void shouldRejectRefundWhenPaymentDoesNotExist() {
 
@@ -762,9 +698,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * Only successful payments can be considered for refunds.
-     */
     @Test
     void shouldRejectRefundForUnsuccessfulPayment() {
 
@@ -806,9 +739,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * A second refund request must be rejected.
-     */
     @Test
     void shouldRejectDuplicateRefundRequest() {
 
@@ -850,9 +780,6 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
-    /**
-     * A refund cannot exceed or use an invalid payment amount.
-     */
     @Test
     void shouldRejectRefundForInvalidPaymentAmount() {
 
@@ -895,4 +822,126 @@ class PaymentServiceTest {
                 .save(any(Payment.class));
     }
 
+    // ============================================================
+    // AUTHORIZED PAYMENT STATUS UPDATE TESTS
+    // ============================================================
+
+    @ParameterizedTest
+    @CsvSource({
+            "101, customer@test.com, CUSTOMER",
+            "102, cleaner@test.com, CLEANER"
+    })
+    void nonAdminCannotUpdatePaymentStatusBeforePaymentLookup(
+            Long userId,
+            String email,
+            String role) {
+
+        User user = createUser(userId, email, role);
+
+        when(userRepository.findByEmail(email))
+                .thenReturn(Optional.of(user));
+
+        PaymentStatusRequest request = new PaymentStatusRequest();
+        request.setPaymentStatus("FAILED");
+
+        assertThrows(
+                ForbiddenOperationException.class,
+                () -> paymentService.updatePaymentStatusForLoggedInUser(
+                        PAYMENT_ID,
+                        request,
+                        email
+                )
+        );
+
+        verify(paymentRepository, never())
+                .findByIdForUpdate(PAYMENT_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    @Test
+    void adminCanMarkPendingPaymentAsFailed() {
+
+        when(userRepository.findByEmail(ADMIN_EMAIL))
+                .thenReturn(Optional.of(admin));
+
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
+                .thenReturn(Optional.of(payment));
+
+        payment.setPaidAt(LocalDateTime.now());
+
+        arrangePaymentSave();
+
+        PaymentStatusRequest request = new PaymentStatusRequest();
+        request.setPaymentStatus("FAILED");
+
+        Payment result =
+                paymentService.updatePaymentStatusForLoggedInUser(
+                        PAYMENT_ID,
+                        request,
+                        ADMIN_EMAIL
+                );
+
+        assertSame(payment, result);
+        assertEquals("FAILED", result.getPaymentStatus());
+        assertNull(result.getPaidAt());
+
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+        verify(paymentRepository).save(payment);
+    }
+
+    @Test
+    void adminCannotManuallyMarkPaymentAsSuccessful() {
+
+        when(userRepository.findByEmail(ADMIN_EMAIL))
+                .thenReturn(Optional.of(admin));
+
+        PaymentStatusRequest request = new PaymentStatusRequest();
+        request.setPaymentStatus("SUCCESS");
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.updatePaymentStatusForLoggedInUser(
+                        PAYMENT_ID,
+                        request,
+                        ADMIN_EMAIL
+                )
+        );
+
+        verify(paymentRepository, never())
+                .findByIdForUpdate(PAYMENT_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
+
+    @Test
+    void adminCannotChangeSuccessfulPaymentToFailed() {
+
+        when(userRepository.findByEmail(ADMIN_EMAIL))
+                .thenReturn(Optional.of(admin));
+
+        payment.setPaymentStatus("SUCCESS");
+
+        when(paymentRepository.findByIdForUpdate(PAYMENT_ID))
+                .thenReturn(Optional.of(payment));
+
+        PaymentStatusRequest request = new PaymentStatusRequest();
+        request.setPaymentStatus("FAILED");
+
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> paymentService.updatePaymentStatusForLoggedInUser(
+                        PAYMENT_ID,
+                        request,
+                        ADMIN_EMAIL
+                )
+        );
+
+        verify(paymentRepository).findByIdForUpdate(PAYMENT_ID);
+
+        verify(paymentRepository, never())
+                .save(any(Payment.class));
+    }
 }

@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.dto.PaymentRequest;
@@ -17,12 +16,11 @@ import com.cleanmangaluru.repository.UserRepository;
 
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
-
 import java.util.List;
 import java.util.Optional;
 
@@ -64,7 +62,8 @@ public class PaymentService {
     public List<Payment> getPaymentsByBookingId(Long bookingId) {
 
         if (!bookingRepository.existsById(bookingId)) {
-            throw new ResourceNotFoundException("Booking does not exist");
+            throw new ResourceNotFoundException(
+                    "Booking does not exist");
         }
 
         return paymentRepository.findByBookingId(bookingId);
@@ -79,7 +78,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(request.getBookingId())
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         // Prevent duplicate payment records.
         if (paymentRepository.existsByBookingId(request.getBookingId())) {
@@ -90,7 +90,8 @@ public class PaymentService {
         // Validate payment amount.
         if (request.getAmount() == null
                 || booking.getServicePrice() == null
-                || request.getAmount().compareTo(booking.getServicePrice()) != 0) {
+                || request.getAmount().compareTo(
+                        booking.getServicePrice()) != 0) {
 
             throw new ResourceNotFoundException(
                     "Payment amount must match the booking service price");
@@ -123,8 +124,8 @@ public class PaymentService {
     // ============================================================
     // GENERAL PAYMENT STATUS UPDATE
     //
-    // This public method intentionally allows only PENDING -> FAILED.
-    // It cannot be used by controllers or other services to set SUCCESS.
+    // This method intentionally allows only PENDING -> FAILED.
+    // It cannot be used to set SUCCESS.
     //
     // A real gateway verification method must be implemented before
     // accepting real payments.
@@ -136,7 +137,8 @@ public class PaymentService {
             PaymentStatusRequest request) {
 
         if (request == null || request.getPaymentStatus() == null) {
-            throw new ResourceNotFoundException("Payment status is required");
+            throw new ResourceNotFoundException(
+                    "Payment status is required");
         }
 
         String requestedStatus = request.getPaymentStatus();
@@ -149,7 +151,8 @@ public class PaymentService {
         // Lock the payment row before checking and changing its status.
         Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Payment does not exist"));
+                        new ResourceNotFoundException(
+                                "Payment does not exist"));
 
         if ("SUCCESS".equals(payment.getPaymentStatus())) {
             throw new ResourceNotFoundException(
@@ -171,7 +174,9 @@ public class PaymentService {
     // LOCAL-ONLY SIMULATE PAYMENT SUCCESS
     //
     // This method checks the active Spring profile itself as well as
-    // requiring a local-only controller. It is not a gateway integration.
+    // requiring a local-only controller.
+    //
+    // This is not a real payment gateway integration.
     // ============================================================
 
     @Transactional
@@ -197,11 +202,14 @@ public class PaymentService {
         // Lock the payment row before checking its current status.
         Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Payment does not exist"));
+                        new ResourceNotFoundException(
+                                "Payment does not exist"));
 
         // Customers can simulate payment only for their own bookings.
         if ("CUSTOMER".equals(user.getRole())
-                && !isPaymentOwnedByCustomer(payment, user.getUserId())) {
+                && !isPaymentOwnedByCustomer(
+                        payment,
+                        user.getUserId())) {
 
             throw new ForbiddenOperationException(
                     "You can access only your own payments");
@@ -220,7 +228,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(payment.getBookingId())
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         // Cancelled bookings must never accept a new simulated payment.
         if ("CANCELLED".equals(booking.getBookingStatus())) {
@@ -231,14 +240,15 @@ public class PaymentService {
         // Verify the stored amount still matches the booking.
         if (payment.getAmount() == null
                 || booking.getServicePrice() == null
-                || payment.getAmount().compareTo(booking.getServicePrice()) != 0) {
+                || payment.getAmount().compareTo(
+                        booking.getServicePrice()) != 0) {
 
             throw new ResourceNotFoundException(
                     "Payment amount does not match the booking service price");
         }
 
-        // Use a private transition method so the public status-update method
-        // can remain restricted to FAILED.
+        // Use a private transition method so the public status-update
+        // method remains restricted to FAILED.
         return applyVerifiedPaymentSuccess(payment);
     }
 
@@ -246,6 +256,7 @@ public class PaymentService {
     // INTERNAL SUCCESS TRANSITION
     //
     // Currently called only by the guarded local simulation method.
+    //
     // A real gateway callback must call this only after verifying
     // the provider's signature and transaction details.
     // ============================================================
@@ -282,10 +293,13 @@ public class PaymentService {
 
         // Customer can see payments belonging to their bookings.
         if ("CUSTOMER".equals(user.getRole())) {
+
             return paymentRepository.findAll()
                     .stream()
                     .filter(payment ->
-                            isPaymentOwnedByCustomer(payment, user.getUserId()))
+                            isPaymentOwnedByCustomer(
+                                    payment,
+                                    user.getUserId()))
                     .toList();
         }
 
@@ -305,7 +319,8 @@ public class PaymentService {
 
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Payment does not exist"));
+                        new ResourceNotFoundException(
+                                "Payment does not exist"));
 
         // Admin can access any payment.
         if ("ADMIN".equals(user.getRole())) {
@@ -314,7 +329,9 @@ public class PaymentService {
 
         // Customer can access their own payment.
         if ("CUSTOMER".equals(user.getRole())
-                && isPaymentOwnedByCustomer(payment, user.getUserId())) {
+                && isPaymentOwnedByCustomer(
+                        payment,
+                        user.getUserId())) {
 
             return payment;
         }
@@ -335,7 +352,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         // Admin can access any booking's payments.
         if ("ADMIN".equals(user.getRole())) {
@@ -376,7 +394,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(request.getBookingId())
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         // Customers can pay only for their own bookings.
         if (!booking.getCustomerId().equals(user.getUserId())) {
@@ -399,52 +418,17 @@ public class PaymentService {
 
         User user = getUserByEmail(email);
 
-        // Lock the payment row before checking its status.
-        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
-                .orElseThrow(() ->
-                        new ResourceNotFoundException("Payment does not exist"));
-
-        String requestedStatus = request.getPaymentStatus();
-
-        // Customers cannot directly change payment status.
-        if ("CUSTOMER".equals(user.getRole())) {
-
-            if (!isPaymentOwnedByCustomer(payment, user.getUserId())) {
-                throw new ForbiddenOperationException(
-                        "You can update only your own payment");
-            }
-
-            throw new ForbiddenOperationException(
-                    "Payment status must be confirmed by the payment system");
-        }
-
-        // Only administrators may use this exception endpoint.
+        // Only administrators may update payment status through this endpoint.
+        // Reject other roles before acquiring a database row lock.
         if (!"ADMIN".equals(user.getRole())) {
             throw new ForbiddenOperationException(
-                    "You are not allowed to update payment status");
+                    "Only administrators may update payment status");
         }
 
-        // Admins cannot manually declare a payment successful.
-        if ("SUCCESS".equals(requestedStatus)) {
-            throw new ResourceNotFoundException(
-                    "Payment success must be confirmed by the payment gateway");
-        }
-
-        // Do not overwrite a successful payment with FAILED.
-        if ("SUCCESS".equals(payment.getPaymentStatus())) {
-            throw new ResourceNotFoundException(
-                    "A successful payment cannot be changed to FAILED");
-        }
-
-        // Only pending payments can be marked FAILED here.
-        if ("FAILED".equals(requestedStatus)
-                && "PENDING".equals(payment.getPaymentStatus())) {
-
-            return updatePaymentStatus(paymentId, request);
-        }
-
-        throw new ResourceNotFoundException(
-                "Only pending payments can be marked as FAILED");
+        // Reuse the existing validation and locking flow.
+        // Because this call is within the current transaction,
+        // the payment row is locked only once.
+        return updatePaymentStatus(paymentId, request);
     }
 
     // ============================================================
@@ -456,7 +440,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         // Booking must be completed.
         if (!"COMPLETED".equals(booking.getBookingStatus())) {
@@ -468,7 +453,8 @@ public class PaymentService {
             return;
         }
 
-        List<Payment> payments = paymentRepository.findByBookingId(bookingId);
+        List<Payment> payments =
+                paymentRepository.findByBookingId(bookingId);
 
         if (payments.isEmpty()) {
             return;
@@ -504,6 +490,7 @@ public class PaymentService {
 
     // ============================================================
     // PREPARE REFUND FOR A CANCELLED BOOKING
+    //
     // Records a refund request only; does not transfer money.
     // ============================================================
 
@@ -516,7 +503,8 @@ public class PaymentService {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Booking does not exist"));
+                        new ResourceNotFoundException(
+                                "Booking does not exist"));
 
         if (!"ADMIN".equals(user.getRole())
                 && !"CUSTOMER".equals(user.getRole())) {
@@ -555,7 +543,7 @@ public class PaymentService {
         }
 
         if (payment.getAmount() == null
-                || payment.getAmount().compareTo(java.math.BigDecimal.ZERO) <= 0) {
+                || payment.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
 
             throw new ResourceNotFoundException(
                     "Payment amount is invalid for a refund");
@@ -572,7 +560,9 @@ public class PaymentService {
 
     // ============================================================
     // UPDATE REFUND TRACKING STATUS
-    // COMPLETED is intentionally excluded until verified gateway confirmation.
+    //
+    // COMPLETED is intentionally excluded until verified
+    // gateway confirmation.
     // ============================================================
 
     @Transactional
@@ -591,7 +581,8 @@ public class PaymentService {
         // Lock the payment row before validating the refund transition.
         Payment payment = paymentRepository.findByIdForUpdate(paymentId)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Payment does not exist"));
+                        new ResourceNotFoundException(
+                                "Payment does not exist"));
 
         if (!"PROCESSING".equals(refundStatus)
                 && !"FAILED".equals(refundStatus)) {

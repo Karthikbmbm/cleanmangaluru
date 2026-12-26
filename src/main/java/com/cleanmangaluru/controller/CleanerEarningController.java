@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.controller;
 
 import java.util.List;
@@ -101,6 +100,8 @@ public class CleanerEarningController {
 
     // ============================================================
     // GET SINGLE EARNING
+    // ADMIN: ANY EARNING
+    // CLEANER: OWN EARNINGS ONLY
     // ============================================================
 
     @GetMapping("/{earningId}")
@@ -110,33 +111,37 @@ public class CleanerEarningController {
 
         User user = getLoggedInUser(authentication.getName());
 
-        CleanerEarning earning =
-                cleanerEarningService.getEarningById(earningId);
-
         // ADMIN can access any earning.
 
         if ("ADMIN".equals(user.getRole())) {
-            return ResponseEntity.ok(earning);
-        }
 
-        // CLEANER can access only their own earning.
-
-        if ("CLEANER".equals(user.getRole())) {
-
-            Long cleanerId =
-                    cleanerEarningService.getCleanerIdByUserId(
-                            user.getUserId());
-
-            if (!cleanerId.equals(earning.getCleanerId())) {
-                throw new ForbiddenOperationException(
-                        "You can access only your own earning");
-            }
+            CleanerEarning earning =
+                    cleanerEarningService.getEarningById(earningId);
 
             return ResponseEntity.ok(earning);
         }
 
-        throw new ForbiddenOperationException(
-                "You are not allowed to access earnings");
+        // Reject unsupported roles before retrieving earning data.
+
+        if (!"CLEANER".equals(user.getRole())) {
+            throw new ForbiddenOperationException(
+                    "You are not allowed to access earnings");
+        }
+
+        // Resolve cleaner ID using authenticated user identity.
+
+        Long cleanerId =
+                cleanerEarningService.getCleanerIdByUserId(
+                        user.getUserId());
+
+        // Retrieve only an earning belonging to this cleaner.
+
+        CleanerEarning earning =
+                cleanerEarningService.getEarningByIdForCleaner(
+                        earningId,
+                        cleanerId);
+
+        return ResponseEntity.ok(earning);
     }
 
     // ============================================================

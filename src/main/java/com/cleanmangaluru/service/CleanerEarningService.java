@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.service;
 
 import java.math.BigDecimal;
@@ -153,7 +152,8 @@ public class CleanerEarningService {
             if (Objects.equals(existingEarning.getPaymentId(), paymentId)
                     && Objects.equals(existingEarning.getCleanerId(), cleanerId)
                     && existingEarning.getTotalAmount() != null
-                    && existingEarning.getTotalAmount().compareTo(totalAmount) == 0) {
+                    && existingEarning.getTotalAmount()
+                            .compareTo(totalAmount) == 0) {
 
                 return existingEarning;
             }
@@ -218,12 +218,32 @@ public class CleanerEarningService {
 
     // ============================================================
     // GET EARNING BY ID
+    // ADMIN LOOKUP
     // ============================================================
 
     @Transactional(readOnly = true)
     public CleanerEarning getEarningById(Long earningId) {
 
         return cleanerEarningRepository.findById(earningId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Cleaner earning does not exist"));
+    }
+
+    // ============================================================
+    // GET EARNING BY ID AND CLEANER ID
+    // OWNERSHIP-SCOPED LOOKUP
+    // ============================================================
+
+    @Transactional(readOnly = true)
+    public CleanerEarning getEarningByIdForCleaner(
+            Long earningId,
+            Long cleanerId) {
+
+        return cleanerEarningRepository
+                .findByEarningIdAndCleanerId(
+                        earningId,
+                        cleanerId)
                 .orElseThrow(() ->
                         new ResourceNotFoundException(
                                 "Cleaner earning does not exist"));

@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.entity.Booking;
@@ -139,11 +138,6 @@ class CleanerEarningServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
-    /*
-     * IMPORTANT:
-     * Only configure the repository lookups here.
-     * The save() mock belongs only in the successful payout test.
-     */
     private void mockValidPayout() {
 
         when(cleanerEarningRepository.findByIdForUpdate(EARNING_ID))
@@ -486,7 +480,68 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 13: GET CLEANER ID BY USER ID
+    // TEST 13: OWNERSHIP-SCOPED EARNING LOOKUP
+    // ============================================================
+
+    @Test
+    void shouldGetEarningByIdForCleaner() {
+
+        when(cleanerEarningRepository
+                .findByEarningIdAndCleanerId(EARNING_ID, CLEANER_ID))
+                .thenReturn(Optional.of(earning));
+
+        CleanerEarning result =
+                cleanerEarningService.getEarningByIdForCleaner(
+                        EARNING_ID,
+                        CLEANER_ID
+                );
+
+        assertNotNull(result);
+        assertSame(earning, result);
+
+        assertEquals(EARNING_ID, result.getEarningId());
+        assertEquals(CLEANER_ID, result.getCleanerId());
+
+        verify(cleanerEarningRepository)
+                .findByEarningIdAndCleanerId(EARNING_ID, CLEANER_ID);
+
+        verify(cleanerEarningRepository, never())
+                .findById(EARNING_ID);
+    }
+
+    // ============================================================
+    // TEST 14: PREVENT ACCESS TO ANOTHER CLEANER'S EARNING
+    // ============================================================
+
+    @Test
+    void shouldRejectEarningOwnedByAnotherCleaner() {
+
+        when(cleanerEarningRepository
+                .findByEarningIdAndCleanerId(EARNING_ID, CLEANER_ID))
+                .thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> cleanerEarningService.getEarningByIdForCleaner(
+                        EARNING_ID,
+                        CLEANER_ID
+                )
+        );
+
+        assertEquals(
+                "Cleaner earning does not exist",
+                exception.getMessage()
+        );
+
+        verify(cleanerEarningRepository)
+                .findByEarningIdAndCleanerId(EARNING_ID, CLEANER_ID);
+
+        verify(cleanerEarningRepository, never())
+                .findById(EARNING_ID);
+    }
+
+    // ============================================================
+    // TEST 15: GET CLEANER ID BY USER ID
     // ============================================================
 
     @Test
@@ -507,7 +562,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 14: REJECT MISSING CLEANER PROFILE
+    // TEST 16: REJECT MISSING CLEANER PROFILE
     // ============================================================
 
     @Test
@@ -528,15 +583,13 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 15: MARK EARNING AS PAID
+    // TEST 17: MARK EARNING AS PAID
     // ============================================================
 
     @Test
     void shouldMarkEarningAsPaid() {
 
         mockValidPayout();
-
-        // Only this successful test needs a save stub.
 
         when(cleanerEarningRepository.save(any(CleanerEarning.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -568,7 +621,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 16: REJECT PAYOUT FOR UNSUCCESSFUL PAYMENT
+    // TEST 18: REJECT PAYOUT FOR UNSUCCESSFUL PAYMENT
     // ============================================================
 
     @Test
@@ -592,7 +645,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 17: REJECT PAYOUT WHEN PAYMENT IS REFUNDED
+    // TEST 19: REJECT PAYOUT WHEN PAYMENT IS REFUNDED
     // ============================================================
 
     @Test
@@ -616,7 +669,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 18: REJECT DUPLICATE PAYOUT REFERENCE
+    // TEST 20: REJECT DUPLICATE PAYOUT REFERENCE
     // ============================================================
 
     @Test
@@ -648,7 +701,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 19: ALLOW IDEMPOTENT PAYOUT RETRY
+    // TEST 21: ALLOW IDEMPOTENT PAYOUT RETRY
     // ============================================================
 
     @Test
@@ -678,7 +731,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 20: REJECT DIFFERENT REFERENCE FOR PAID EARNING
+    // TEST 22: REJECT DIFFERENT REFERENCE FOR PAID EARNING
     // ============================================================
 
     @Test
@@ -703,7 +756,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 21: REJECT PAYOUT WHEN EARNING DOES NOT EXIST
+    // TEST 23: REJECT PAYOUT WHEN EARNING DOES NOT EXIST
     // ============================================================
 
     @Test
@@ -726,7 +779,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 22: EARNING AMOUNT MUST MATCH BOOKING PRICE
+    // TEST 24: EARNING AMOUNT MUST MATCH BOOKING PRICE
     // ============================================================
 
     @Test
@@ -754,7 +807,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 23: REJECT MISSING BOOKING
+    // TEST 25: REJECT MISSING BOOKING
     // ============================================================
 
     @Test
@@ -779,7 +832,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 24: REJECT MISSING PAYMENT
+    // TEST 26: REJECT MISSING PAYMENT
     // ============================================================
 
     @Test
@@ -808,7 +861,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 25: PAYMENT MUST BELONG TO BOOKING
+    // TEST 27: PAYMENT MUST BELONG TO BOOKING
     // ============================================================
 
     @Test
@@ -837,7 +890,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 26: REJECT INVALID ADMINISTRATOR ID
+    // TEST 28: REJECT INVALID ADMINISTRATOR ID
     // ============================================================
 
     @Test
@@ -857,7 +910,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 27: REJECT BLANK PAYOUT REFERENCE
+    // TEST 29: REJECT BLANK PAYOUT REFERENCE
     // ============================================================
 
     @Test
@@ -877,7 +930,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 28: REJECT PAYOUT REFERENCE LONGER THAN 100 CHARACTERS
+    // TEST 30: REJECT PAYOUT REFERENCE LONGER THAN 100 CHARACTERS
     // ============================================================
 
     @Test
@@ -899,7 +952,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 29: PAYOUT AMOUNT MUST MATCH PAYMENT
+    // TEST 31: PAYOUT AMOUNT MUST MATCH PAYMENT
     // ============================================================
 
     @Test
@@ -923,7 +976,7 @@ class CleanerEarningServiceTest {
     }
 
     // ============================================================
-    // TEST 30 AND 31: BLOCK PAYOUT FOR UNRESOLVED REFUNDS
+    // TEST 32 AND 33: BLOCK PAYOUT FOR UNRESOLVED REFUNDS
     // ============================================================
 
     @ParameterizedTest

@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.repository;
 
 import java.util.List;
@@ -26,6 +25,18 @@ public interface CleanerEarningRepository
             Long cleanerId,
             String earningStatus);
 
+    // ============================================================
+    // OWNERSHIP-SCOPED EARNING LOOKUP
+    // ============================================================
+
+    Optional<CleanerEarning> findByEarningIdAndCleanerId(
+            Long earningId,
+            Long cleanerId);
+
+    // ============================================================
+    // LOCK EARNING DURING PAYOUT
+    // ============================================================
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT e
@@ -34,6 +45,10 @@ public interface CleanerEarningRepository
             """)
     Optional<CleanerEarning> findByIdForUpdate(
             @Param("earningId") Long earningId);
+
+    // ============================================================
+    // PAYOUT REFERENCE DUPLICATE CHECK
+    // ============================================================
 
     boolean existsByPayoutReferenceAndEarningIdNot(
             String payoutReference,

@@ -500,16 +500,48 @@ public class CleanerProfileService {
 
         User user = getUserByEmail(loggedInEmail);
 
-        CleanerProfile cleanerProfile =
-                cleanerProfileRepository.findById(cleanerId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Cleaner profile does not exist"
-                                )
-                        );
+        String role = user.getRole();
 
-        // ADMIN can update any cleaner profile.
-        if ("ADMIN".equals(user.getRole())) {
+        // -----------------------------------------------------
+        // ADMIN CAN UPDATE ANY CLEANER PROFILE
+        // -----------------------------------------------------
+
+        if ("ADMIN".equals(role)) {
+
+            CleanerProfile cleanerProfile =
+                    cleanerProfileRepository.findById(cleanerId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile does not exist"
+                                    )
+                            );
+
+            cleanerProfile.setExperienceYears(
+                    request.getExperienceYears()
+            );
+
+            return cleanerProfileRepository.save(cleanerProfile);
+        }
+
+        // -----------------------------------------------------
+        // CLEANER CAN UPDATE ONLY THEIR OWN PROFILE
+        // -----------------------------------------------------
+
+        if ("CLEANER".equals(role)) {
+
+            // Ownership-scoped database query.
+            // The query cannot return another cleaner's profile.
+            CleanerProfile cleanerProfile =
+                    cleanerProfileRepository
+                            .findByCleanerIdAndUserId(
+                                    cleanerId,
+                                    user.getUserId()
+                            )
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile does not exist"
+                                    )
+                            );
 
             cleanerProfile.setExperienceYears(
                     request.getExperienceYears()
@@ -518,24 +550,9 @@ public class CleanerProfileService {
             return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        // CLEANER can update their own profile.
-        if ("CLEANER".equals(user.getRole())) {
-
-            if (!cleanerProfile.getUserId()
-                    .equals(user.getUserId())) {
-
-                throw new ResponseStatusException(
-                        HttpStatus.FORBIDDEN,
-                        "You can update only your own cleaner profile"
-                );
-            }
-
-            cleanerProfile.setExperienceYears(
-                    request.getExperienceYears()
-            );
-
-            return cleanerProfileRepository.save(cleanerProfile);
-        }
+        // -----------------------------------------------------
+        // REJECT ALL OTHER ROLES BEFORE PROFILE LOOKUP
+        // -----------------------------------------------------
 
         throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,

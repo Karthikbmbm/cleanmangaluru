@@ -17,6 +17,13 @@ public interface CleanerProfileRepository
 
     Optional<CleanerProfile> findByUserId(Long userId);
 
+    // Find a cleaner profile belonging to a specific user.
+    // This query does not acquire a database write lock.
+    Optional<CleanerProfile> findByCleanerIdAndUserId(
+            Long cleanerId,
+            Long userId
+    );
+
     List<CleanerProfile> findByVerificationStatusAndAvailable(
             String verificationStatus,
             Boolean available
@@ -24,7 +31,10 @@ public interface CleanerProfileRepository
 
     // Lock cleaner row during booking assignment.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT cp FROM CleanerProfile cp WHERE cp.cleanerId = :cleanerId")
+    @Query("""
+           SELECT cp FROM CleanerProfile cp
+           WHERE cp.cleanerId = :cleanerId
+           """)
     Optional<CleanerProfile> findByCleanerIdForUpdate(
             @Param("cleanerId") Long cleanerId
     );

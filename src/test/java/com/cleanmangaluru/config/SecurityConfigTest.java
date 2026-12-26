@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.config;
 
 import java.util.List;
@@ -13,6 +12,7 @@ import com.cleanmangaluru.entity.Payment;
 
 import com.cleanmangaluru.service.NotificationService;
 import com.cleanmangaluru.service.PaymentService;
+import com.cleanmangaluru.service.ServiceService;
 import com.cleanmangaluru.service.UserService;
 
 import org.junit.jupiter.api.Test;
@@ -68,6 +68,9 @@ class SecurityConfigTest {
     @MockitoBean
     private NotificationService notificationService;
 
+    @MockitoBean
+    private ServiceService serviceService;
+
     // ============================================================
     // TEST CONTROLLER CONFIGURATION
     // ============================================================
@@ -103,8 +106,8 @@ class SecurityConfigTest {
             return "Booking endpoint";
         }
 
-        // Endpoint intentionally omitted from SecurityConfig rules.
-        // Default-deny policy must block access.
+        // Intentionally not configured in SecurityConfig.
+        // The default-deny rule must block access.
 
         @GetMapping("/api/security-test/unmatched")
         String unmatchedEndpoint() {
@@ -206,6 +209,35 @@ class SecurityConfigTest {
                         .with(user("cleaner@test.com").roles("CLEANER"))
         )
         .andExpect(status().isOk());
+    }
+
+    // ============================================================
+    // PUBLIC SERVICE CATALOGUE SECURITY TESTS
+    // ============================================================
+
+    @Test
+    void anonymousUserCanReadPublicServiceCatalogue() throws Exception {
+
+        when(serviceService.getAllServices())
+                .thenReturn(List.of());
+
+        mockMvc.perform(
+                get("/api/services")
+                        .with(anonymous())
+        )
+        .andExpect(status().isOk());
+    }
+
+    @Test
+    void customerCannotWriteToPublicServiceCatalogue() throws Exception {
+
+        mockMvc.perform(
+                post("/api/services")
+                        .with(user("customer@test.com").roles("CUSTOMER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+        )
+        .andExpect(status().isForbidden());
     }
 
     // ============================================================

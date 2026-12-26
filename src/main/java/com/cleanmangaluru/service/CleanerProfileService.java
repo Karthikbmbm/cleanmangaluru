@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.service;
 
 import com.cleanmangaluru.dto.CleanerAvailabilityRequest;
@@ -21,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -275,18 +275,34 @@ public class CleanerProfileService {
 
         User user = getUserByEmail(loggedInEmail);
 
-        // Acquire pessimistic write lock.
-        // Booking assignment uses the same lock.
-        CleanerProfile cleanerProfile =
-                cleanerProfileRepository.findByCleanerIdForUpdate(cleanerId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Cleaner profile does not exist"
-                                )
-                        );
+        String role = user.getRole();
 
-        // ADMIN can update availability.
-        if ("ADMIN".equals(user.getRole())) {
+        // Reject unauthorized roles before accessing or locking
+        // a cleaner profile.
+        if (!"ADMIN".equals(role) && !"CLEANER".equals(role)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You are not allowed to update cleaner availability"
+            );
+        }
+
+        CleanerProfile cleanerProfile;
+
+        // -----------------------------------------------------
+        // ADMIN CAN UPDATE ANY CLEANER PROFILE
+        // -----------------------------------------------------
+
+        if ("ADMIN".equals(role)) {
+
+            // Acquire the existing pessimistic write lock.
+            cleanerProfile = cleanerProfileRepository
+                    .findByCleanerIdForUpdate(cleanerId)
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Cleaner profile does not exist"
+                            )
+                    );
 
             // Do not make pending or rejected profiles available.
             if (Boolean.TRUE.equals(request.getAvailable())
@@ -298,17 +314,28 @@ public class CleanerProfileService {
                         "Only verified cleaners can be made available"
                 );
             }
-
-            cleanerProfile.setAvailable(request.getAvailable());
-
-            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        // CLEANER can update only their own availability.
-        if ("CLEANER".equals(user.getRole())) {
+        // -----------------------------------------------------
+        // CLEANER CAN UPDATE ONLY THEIR OWN PROFILE
+        // -----------------------------------------------------
 
-            if (!cleanerProfile.getUserId()
-                    .equals(user.getUserId())) {
+        else {
+
+            // First perform a normal read without acquiring
+            // a pessimistic write lock.
+            CleanerProfile existingProfile =
+                    cleanerProfileRepository.findById(cleanerId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile does not exist"
+                                    )
+                            );
+
+            // Check ownership before acquiring a write lock.
+            if (!Objects.equals(
+                    existingProfile.getUserId(),
+                    user.getUserId())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
@@ -316,6 +343,20 @@ public class CleanerProfileService {
                 );
             }
 
+            // Acquire a lock only when both cleaner ID and
+            // authenticated user ID match.
+            cleanerProfile = cleanerProfileRepository
+                    .findByCleanerIdAndUserIdForUpdate(
+                            cleanerId,
+                            user.getUserId()
+                    )
+                    .orElseThrow(() ->
+                            new ResourceNotFoundException(
+                                    "Cleaner profile does not exist"
+                            )
+                    );
+
+            // Only verified cleaners can change availability.
             if (!"VERIFIED".equals(
                     cleanerProfile.getVerificationStatus())) {
 
@@ -324,16 +365,11 @@ public class CleanerProfileService {
                         "Only verified cleaners can change availability"
                 );
             }
-
-            cleanerProfile.setAvailable(request.getAvailable());
-
-            return cleanerProfileRepository.save(cleanerProfile);
         }
 
-        throw new ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You are not allowed to update cleaner availability"
-        );
+        cleanerProfile.setAvailable(request.getAvailable());
+
+        return cleanerProfileRepository.save(cleanerProfile);
     }
 
     // =========================================================

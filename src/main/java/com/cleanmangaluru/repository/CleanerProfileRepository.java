@@ -1,4 +1,3 @@
-
 package com.cleanmangaluru.repository;
 
 import com.cleanmangaluru.entity.CleanerProfile;
@@ -30,4 +29,15 @@ public interface CleanerProfileRepository
             @Param("cleanerId") Long cleanerId
     );
 
+    // Lock a cleaner profile only when the requested user owns it.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+           SELECT cp FROM CleanerProfile cp
+           WHERE cp.cleanerId = :cleanerId
+           AND cp.userId = :userId
+           """)
+    Optional<CleanerProfile> findByCleanerIdAndUserIdForUpdate(
+            @Param("cleanerId") Long cleanerId,
+            @Param("userId") Long userId
+    );
 }

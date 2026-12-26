@@ -15,6 +15,7 @@ import java.util.Optional;
 public interface CleanerProfileRepository
         extends JpaRepository<CleanerProfile, Long> {
 
+    // Find cleaner profile by user ID.
     Optional<CleanerProfile> findByUserId(Long userId);
 
     // Find a cleaner profile belonging to a specific user.
@@ -24,6 +25,14 @@ public interface CleanerProfileRepository
             Long userId
     );
 
+    // Retrieve a cleaner profile only when it is verified.
+    // Used for customer access.
+    Optional<CleanerProfile> findByCleanerIdAndVerificationStatus(
+            Long cleanerId,
+            String verificationStatus
+    );
+
+    // Find cleaner profiles by verification status and availability.
     List<CleanerProfile> findByVerificationStatusAndAvailable(
             String verificationStatus,
             Boolean available

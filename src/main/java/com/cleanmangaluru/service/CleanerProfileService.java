@@ -118,47 +118,70 @@ public class CleanerProfileService {
 
         User user = getUserByEmail(loggedInEmail);
 
-        CleanerProfile cleanerProfile =
-                cleanerProfileRepository.findById(cleanerId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Cleaner profile does not exist"
-                                )
-                        );
+        String role = user.getRole();
 
-        // ADMIN can view any cleaner profile.
-        if ("ADMIN".equals(user.getRole())) {
-            return Optional.of(cleanerProfile);
-        }
+        // -----------------------------------------------------
+        // ADMIN CAN VIEW ANY CLEANER PROFILE
+        // -----------------------------------------------------
 
-        // CLEANER can view only their own profile.
-        if ("CLEANER".equals(user.getRole())) {
+        if ("ADMIN".equals(role)) {
 
-            if (!cleanerProfile.getUserId()
-                    .equals(user.getUserId())) {
-
-                throw new ResponseStatusException(
-                        HttpStatus.FORBIDDEN,
-                        "You can access only your own cleaner profile"
-                );
-            }
+            CleanerProfile cleanerProfile =
+                    cleanerProfileRepository.findById(cleanerId)
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile does not exist"
+                                    )
+                            );
 
             return Optional.of(cleanerProfile);
         }
 
-        // CUSTOMER can view only verified cleaner profiles.
-        if ("CUSTOMER".equals(user.getRole())) {
+        // -----------------------------------------------------
+        // CLEANER CAN VIEW ONLY THEIR OWN PROFILE
+        // -----------------------------------------------------
 
-            if (!"VERIFIED".equals(
-                    cleanerProfile.getVerificationStatus())) {
+        if ("CLEANER".equals(role)) {
 
-                throw new ResourceNotFoundException(
-                        "Cleaner profile is not available"
-                );
-            }
+            CleanerProfile cleanerProfile =
+                    cleanerProfileRepository
+                            .findByCleanerIdAndUserId(
+                                    cleanerId,
+                                    user.getUserId()
+                            )
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile does not exist"
+                                    )
+                            );
 
             return Optional.of(cleanerProfile);
         }
+
+        // -----------------------------------------------------
+        // CUSTOMER CAN VIEW VERIFIED CLEANER PROFILES ONLY
+        // -----------------------------------------------------
+
+        if ("CUSTOMER".equals(role)) {
+
+            CleanerProfile cleanerProfile =
+                    cleanerProfileRepository
+                            .findByCleanerIdAndVerificationStatus(
+                                    cleanerId,
+                                    "VERIFIED"
+                            )
+                            .orElseThrow(() ->
+                                    new ResourceNotFoundException(
+                                            "Cleaner profile is not available"
+                                    )
+                            );
+
+            return Optional.of(cleanerProfile);
+        }
+
+        // -----------------------------------------------------
+        // REJECT ALL OTHER ROLES BEFORE PROFILE LOOKUP
+        // -----------------------------------------------------
 
         throw new ResponseStatusException(
                 HttpStatus.FORBIDDEN,
